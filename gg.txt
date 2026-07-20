@@ -1031,6 +1031,65 @@ local function CaptureCurrentCoords()
 end
 
 -- ============================================================
+-- MINI EXECUTOR
+-- ============================================================
+
+local ExecutorOutput = {}  -- linhas de output capturadas
+local ExecutorCode = ""    -- código digitado no input
+
+local function ExecutorPrint(...)
+    local parts = {}
+    for _, v in ipairs({...}) do table.insert(parts, tostring(v)) end
+    local line = os.date("[%H:%M:%S] ") .. table.concat(parts, "  ")
+    table.insert(ExecutorOutput, line)
+    if #ExecutorOutput > 200 then table.remove(ExecutorOutput, 1) end
+end
+
+local function RunExecutorCode()
+    if not ExecutorCode or ExecutorCode == "" then
+        Notify("Executor", "Nenhum código para executar")
+        return
+    end
+
+    -- injeta print customizado no ambiente do chunk
+    local env = setmetatable({ print = ExecutorPrint }, { __index = getfenv() })
+
+    local chunk, err = loadstring(ExecutorCode)
+    if not chunk then
+        ExecutorPrint("[ERRO DE SINTAXE] " .. tostring(err))
+        Notify("Executor", "Erro de sintaxe — veja o output")
+        return
+    end
+
+    setfenv(chunk, env)
+    local ok, runErr = pcall(chunk)
+    if not ok then
+        ExecutorPrint("[ERRO DE EXECUÇÃO] " .. tostring(runErr))
+        Notify("Executor", "Erro ao executar — veja o output")
+    else
+        Notify("Executor", "Executado com sucesso — " .. #ExecutorOutput .. " linha(s)")
+    end
+end
+
+local function SaveExecutorOutput()
+    if #ExecutorOutput == 0 then
+        Notify("Executor", "Nenhum output para salvar")
+        return
+    end
+    local ok, err = pcall(writefile, "executor_output.txt", table.concat(ExecutorOutput, "\n"))
+    if ok then
+        Notify("Executor", "Salvo em executor_output.txt (" .. #ExecutorOutput .. " linhas)")
+    else
+        Notify("Executor Erro", tostring(err))
+    end
+end
+
+local function ClearExecutorOutput()
+    table.clear(ExecutorOutput)
+    Notify("Executor", "Output limpo")
+end
+
+-- ============================================================
 -- PAINEL FLUTUANTE DE REMOTES
 -- ============================================================
 
@@ -1922,6 +1981,57 @@ DebugTab:Button({
     Desc = "Mostra os dois primeiros níveis do Workspace — útil para descobrir onde ficam as pastas de inimigos, baús, ilhas e outros objetos importantes do mapa.",
     Icon = "layers",
     Callback = function() DumpWorkspaceStructure() end,
+})
+
+DebugTab:Space()
+DebugTab:Label({ Title = "── Mini Executor ──" })
+DebugTab:Space()
+
+DebugTab:Input({
+    Title = "Código Lua",
+    Desc = "Cole aqui o script que deseja executar. Use print() para ver o resultado no output abaixo.",
+    Placeholder = 'print(workspace:FindFirstChild("Bonfire", true))',
+    Callback = function(v) ExecutorCode = v or "" end,
+})
+DebugTab:Space()
+DebugTab:Button({
+    Title = "Executar Código",
+    Desc = "Roda o código digitado acima. Erros e prints aparecem no output.",
+    Icon = "play",
+    Color = Color3.fromHex("#30ff6a"),
+    Callback = function() RunExecutorCode() end,
+})
+DebugTab:Space()
+DebugTab:Button({
+    Title = "Ver Output (Notificação)",
+    Desc = "Mostra as últimas 3 linhas do output como notificação na tela.",
+    Icon = "terminal",
+    Callback = function()
+        if #ExecutorOutput == 0 then
+            Notify("Executor", "Output vazio — execute um código primeiro")
+            return
+        end
+        local total = #ExecutorOutput
+        local start = math.max(1, total - 2)
+        local lines = {}
+        for i = start, total do table.insert(lines, ExecutorOutput[i]) end
+        Notify("Output (" .. total .. " linhas)", table.concat(lines, "\n"))
+    end,
+})
+DebugTab:Space()
+DebugTab:Button({
+    Title = "Salvar Output em Arquivo",
+    Desc = "Grava tudo que foi impresso pelo executor no arquivo executor_output.txt.",
+    Icon = "save",
+    Color = Color3.fromHex("#00d4ff"),
+    Callback = function() SaveExecutorOutput() end,
+})
+DebugTab:Space()
+DebugTab:Button({
+    Title = "Limpar Output",
+    Desc = "Apaga todas as linhas do output do executor.",
+    Icon = "trash-2",
+    Callback = function() ClearExecutorOutput() end,
 })
 
 Notify("Ferramentas de Teste", "Carregado — Kill Aura: tecla R (configurável)")
